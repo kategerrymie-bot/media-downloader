@@ -1,0 +1,4 @@
+# Open-source dependencies (all hosted on GitHub)
+yt-dlp[default]     # https://github.com/yt-dlp/yt-dlp  - the download engine
+imageio-ffmpeg      # https://github.com/imageio/imageio-ffmpeg - bundles FFmpeg, used if FFmpeg isn't installed
+deno                # https://github.com/denoland/deno - JavaScript runtime yt-dlp needs for YouTube

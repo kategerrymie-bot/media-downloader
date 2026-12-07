@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media Downloader</title>
+<style>
+  :root {
+    --bg: #f4f2ee; --card: #ffffff; --ink: #1d1b18; --muted: #6f6a62;
+    --line: #e2ded6; --accent: #c2410c; --accent-ink: #ffffff;
+    --ok: #15803d; --bad: #b91c1c; --soft: #f7f5f1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171614; --card: #211f1c; --ink: #f1eee8; --muted: #a39d93;
+      --line: #36322d; --accent: #f97316; --accent-ink: #1a1207;
+      --ok: #4ade80; --bad: #f87171; --soft: #2a2723;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center; padding: 48px 16px;
+  }
+  main { width: 100%; max-width: 620px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; padding: 24px;
+  }
+  label, legend { font-weight: 600; font-size: 14px; display: block; margin-bottom: 8px; padding: 0; }
+  fieldset { border: 0; padding: 0; margin: 20px 0 0; }
+  input[type=url], select {
+    width: 100%; padding: 12px 14px; font: inherit; color: var(--ink);
+    background: var(--soft); border: 1px solid var(--line); border-radius: 10px;
+  }
+  input[type=url]:focus, select:focus, button:focus-visible, .seg input:focus-visible + span {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .seg label { margin: 0; font-weight: 400; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; }
+  .seg span {
+    display: block; padding: 12px 14px; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--soft);
+  }
+  .seg b { display: block; font-size: 16px; }
+  .seg small { color: var(--muted); }
+  .seg input:checked + span { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .row { margin-top: 20px; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer; border-radius: 10px;
+    padding: 12px 18px; border: 1px solid var(--line); background: var(--soft); color: var(--ink);
+  }
+  button.primary { width: 100%; margin-top: 24px; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .55; cursor: default; }
+  .preview { display: none; gap: 12px; align-items: center; margin-top: 14px; padding: 10px; background: var(--soft); border-radius: 10px; }
+  .preview.show { display: flex; }
+  .preview img { width: 96px; height: 54px; object-fit: cover; border-radius: 6px; background: var(--line); flex: none; }
+  .preview .t { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+  .preview .m { color: var(--muted); font-size: 13px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 20px; }
+  .hint.bad { color: var(--bad); }
+  #jobs { margin-top: 20px; display: grid; gap: 12px; }
+  .job { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .job .name { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+  .bar { height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; margin: 10px 0 8px; border: 1px solid var(--line); }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .bar.busy i { width: 35% !important; animation: slide 1.1s infinite ease-in-out; }
+  @keyframes slide { from { margin-left: -35%; } to { margin-left: 100%; } }
+  .job .stat { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+  .job.done .bar i { background: var(--ok); }
+  .job.done .stat { color: var(--ok); }
+  .job.error .bar i { background: var(--bad); }
+  .job.error .stat { color: var(--bad); display: block; overflow-wrap: anywhere; }
+  footer { margin-top: 20px; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+  footer button { padding: 8px 12px; font-size: 13px; }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } .bar.busy i { animation: none; width: 100% !important; opacity: .5; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Media Downloader</h1>
+  <p class="sub">Save YouTube and Instagram videos as MP4, or just the sound as MP3.</p>
+
+  <form class="card" id="form">
+    <label for="url">Video link</label>
+    <input type="url" id="url" placeholder="https://www.youtube.com/watch?v=…  or  https://www.instagram.com/reel/…" autocomplete="off" required autofocus>
+    <div class="hint" id="hint" role="status"></div>
+    <div class="preview" id="preview">
+      <img id="thumb" alt="" referrerpolicy="no-referrer">
+      <div><div class="t" id="ptitle"></div><div class="m" id="pmeta"></div></div>
+    </div>
+
+    <fieldset>
+      <legend>Format</legend>
+      <div class="seg">
+        <label><input type="radio" name="format" value="mp4" checked><span><b>MP4</b><small>Video with sound</small></span></label>
+        <label><input type="radio" name="format" value="mp3"><span><b>MP3</b><small>Sound only</small></span></label>
+      </div>
+    </fieldset>
+
+    <div class="row">
+      <label for="quality">Quality</label>
+      <select id="quality"></select>
+    </div>
+
+    <button class="primary" id="go" type="submit">Download</button>
+  </form>
+
+  <div id="jobs" aria-live="polite"></div>
+
+  <footer>
+    <span id="folder"></span>
+    <button type="button" id="open">Open downloads folder</button>
+  </footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const VIDEO = [["best","Best available"],["2160","4K (2160p)"],["1440","1440p"],["1080","1080p (Full HD)"],["720","720p (HD)"],["480","480p"],["360","360p (smallest)"]];
+const AUDIO = [["320","320 kbps (best)"],["256","256 kbps"],["192","192 kbps (standard)"],["128","128 kbps (smallest)"]];
+let heights = null;
+
+function format() { return document.querySelector("input[name=format]:checked").value; }
+
+function fillQuality() {
+  const sel = $("quality"), isVideo = format() === "mp4";
+  let list = isVideo ? VIDEO : AUDIO;
+  if (isVideo && heights && heights.length) {
+    const max = heights[0];
+    list = VIDEO.filter(([v]) => v === "best" || Number(v) <= max);
+  }
+  const keep = sel.value;
+  sel.innerHTML = "";
+  for (const [value, text] of list) sel.add(new Option(text, value));
+  const fallback = isVideo ? "best" : "192";
+  sel.value = list.some(([v]) => v === keep) ? keep : fallback;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+
+function setHint(text, bad) { $("hint").textContent = text || ""; $("hint").className = "hint" + (bad ? " bad" : ""); }
+function clock(s) { if (s == null) return ""; s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = String(s%60).padStart(2,"0"); return h ? `${h}:${String(m).padStart(2,"0")}:${x}` : `${m}:${x}`; }
+function size(b) { if (!b) return ""; const u = ["B","KB","MB","GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return b.toFixed(i > 1 ? 1 : 0) + " " + u[i]; }
+
+let lookupTimer, lookupSeq = 0;
+function lookup() {
+  clearTimeout(lookupTimer);
+  const url = $("url").value.trim(), seq = ++lookupSeq;
+  heights = null; fillQuality(); $("preview").classList.remove("show");
+  if (!/^https?:\/\/\S+\.\S+/.test(url)) { setHint(""); return; }
+  setHint("Looking up the video…");
+  lookupTimer = setTimeout(async () => {
+    try {
+      const info = await api("/api/info", {url});
+      if (seq !== lookupSeq) return;
+      setHint("");
+      $("ptitle").textContent = info.title;
+      $("pmeta").textContent = [info.uploader, clock(info.duration), info.heights[0] ? "up to " + info.heights[0] + "p" : ""].filter(Boolean).join(" · ");
+      if (info.thumbnail) { $("thumb").src = info.thumbnail; $("thumb").style.display = ""; } else { $("thumb").style.display = "none"; }
+      $("preview").classList.add("show");
+      heights = info.heights; fillQuality();
+    } catch (e) { if (seq === lookupSeq) setHint(e.message, true); }
+  }, 500);
+}
+
+function addJob(title, kind) {
+  const el = document.createElement("div");
+  el.className = "job";
+  el.innerHTML = '<div class="name"></div><div class="bar busy"><i></i></div><div class="stat"><span class="l">Starting…</span><span class="r"></span></div>';
+  el.querySelector(".name").textContent = `${title} — ${kind.toUpperCase()}`;
+  $("jobs").prepend(el);
+  return el;
+}
+
+function track(id, el) {
+  const bar = el.querySelector(".bar"), fill = bar.querySelector("i"), l = el.querySelector(".l"), r = el.querySelector(".r");
+  const timer = setInterval(async () => {
+    let j;
+    try { j = await api("/api/progress/" + id); }
+    catch (e) { j = {status: "error", message: "Lost contact with the app. Is the Terminal window still open?"}; }
+    if (j.status === "downloading") {
+      bar.classList.toggle("busy", j.percent == null);
+      if (j.percent != null) fill.style.width = j.percent + "%";
+      const step = j.format === "mp4" && j.part ? (j.part === 1 ? "Downloading video" : "Downloading sound") : "Downloading";
+      l.textContent = `${step}${j.percent != null ? " · " + j.percent.toFixed(0) + "%" : ""}`;
+      r.textContent = [j.total ? `${size(j.downloaded)} of ${size(j.total)}` : size(j.downloaded), j.speed ? size(j.speed) + "/s" : "", j.eta != null ? clock(j.eta) + " left" : ""].filter(Boolean).join(" · ");
+    } else if (j.status === "processing") {
+      bar.classList.add("busy"); l.textContent = j.message + "…"; r.textContent = "";
+    } else if (j.status === "done") {
+      clearInterval(timer); bar.classList.remove("busy"); fill.style.width = "100%"; el.classList.add("done");
+      l.textContent = "Saved" + (j.files && j.files.length ? ": " + j.files.join(", ") : ""); r.textContent = "";
+    } else if (j.status === "error") {
+      clearInterval(timer); bar.classList.remove("busy"); fill.style.width = "100%"; el.classList.add("error");
+      l.textContent = j.message; r.textContent = "";
+    }
+  }, 500);
+}
+
+$("form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const url = $("url").value.trim(), kind = format(), quality = $("quality").value;
+  $("go").disabled = true;
+  try {
+    const {id} = await api("/api/download", {url, format: kind, quality});
+    track(id, addJob($("ptitle").textContent && $("preview").classList.contains("show") ? $("ptitle").textContent : url, kind));
+    setHint("");
+  } catch (e) { setHint(e.message, true); }
+  $("go").disabled = false;
+});
+$("url").addEventListener("input", lookup);
+document.querySelectorAll("input[name=format]").forEach(r => r.addEventListener("change", fillQuality));
+$("open").addEventListener("click", () => api("/api/open-folder", {}).catch(e => setHint(e.message, true)));
+
+fillQuality();
+api("/api/status").then(s => {
+  $("folder").textContent = "Saving to " + s.folder;
+  if (!s.ffmpeg) setHint("FFmpeg wasn't found, so downloads won't work yet. Close the app and double-click start.command again.", true);
+}).catch(() => {});
+</script>
+</body>
+</html>
